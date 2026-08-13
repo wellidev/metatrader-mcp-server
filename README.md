@@ -113,6 +113,25 @@ Open your terminal or command prompt and run:
 pip install metatrader-mcp-server
 ```
 
+**Installing from source instead.** To run your own checkout, install it in
+editable mode from the repository root:
+
+```bash
+pip install -e .
+```
+
+Either way, pip generates the `metatrader-mcp-server` executable in your Python
+installation's `Scripts` directory (Windows) or `bin` (Mac/Linux) — that is the
+command an MCP client launches. With `-e` the executable runs straight from your
+working tree, so code changes take effect on the next launch without reinstalling.
+
+> **Reinstalling fails with `[WinError 32] The process cannot access the file`?**
+> A running server is holding the executable. MCP clients do not always stop the
+> ones they start, so several can pile up. Close the client, or:
+> ```powershell
+> Get-Process -Name "metatrader-mcp-server" | Stop-Process -Force
+> ```
+
 ### Step 2: Enable Algorithmic Trading
 
 1. Open MetaTrader 5
@@ -148,6 +167,36 @@ Pick one based on how you want to use it:
   }
 }
 ```
+
+#### ⚠️ Prefer a `.env` file over command-line credentials
+
+Arguments passed on the command line are visible to **any process on the machine
+that can list processes**, and they sit in plain text in the configuration file
+above. Put them in a `.env` file instead — copy `.env.example` and fill it in:
+
+```ini
+LOGIN=your_login_here
+PASSWORD=your_password_here
+SERVER=your_server_here
+MCP_TRANSPORT=stdio
+```
+
+Then the client configuration carries no secrets at all:
+
+```json
+{
+  "mcpServers": {
+    "metatrader": {
+      "command": "metatrader-mcp-server",
+      "cwd": "C:\\path\\to\\the\\folder\\holding\\your\\.env"
+    }
+  }
+}
+```
+
+`.env` is read from the working directory the server starts in, which is why
+`cwd` is set. `MCP_TRANSPORT=stdio` in the same file removes the need for
+`--transport` too. Flags still win over the environment when both are present.
 
 **Optional: Specify Custom MT5 Terminal Path**
 
@@ -742,7 +791,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📊 Project Stats
 
-- **Version**: 0.5.1
+- **Version**: 0.6.0
 - **Python**: 3.10+
 - **License**: MIT
 - **Status**: Active Development
