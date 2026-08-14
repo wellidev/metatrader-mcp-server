@@ -582,6 +582,35 @@ client.disconnect()
 - `get_deals` - Get historical completed trades
 - `get_orders` - Get historical order records
 
+### Writing Results to a File
+
+`get_candles_latest`, `get_candles_by_date`, `get_deals` and `get_orders` accept
+an optional `output_path`. With it, the CSV is written to that file and the call
+returns only a summary of what landed there:
+
+```json
+{
+  "path": "C:/data/eurusd-h1.csv",
+  "rows": 4800,
+  "symbols": ["EURUSD", "GBPUSD"],
+  "first_time": "2026-06-01T00:00:00+03:00",
+  "last_time": "2026-08-14T17:00:00+03:00",
+  "timezone": "Europe/Riga",
+  "errors": [],
+  "truncated": []
+}
+```
+
+The file holds the data alone - the `# timezone`, `# truncated` and `# errors`
+blocks that normally trail the CSV become fields of the summary, so the file
+stays a CSV any reader can open. The path may be absolute or relative to the
+server's working directory; missing directories are created and an existing file
+is overwritten. Nothing cleans these files up afterwards.
+
+Use it for anything long or many-symbol: a year of M1 candles is megabytes of
+CSV, and an assistant that only means to run a backtest over them does not need
+the rows in its context to do it.
+
 ---
 
 ## 🔧 Advanced Configuration

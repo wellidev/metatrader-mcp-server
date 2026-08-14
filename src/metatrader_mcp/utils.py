@@ -16,24 +16,37 @@ CANDLE_TIME_FORMAT = "%Y-%m-%dT%H:%M"
 CANDLE_OPTIONAL_COLUMNS = ("real_volume", "spread")
 
 
-def frame_to_csv(df: Any, index: bool = False) -> str:
+def frame_to_csv(
+	df: Any,
+	index: bool = False,
+	output_path: Optional[str] = None,
+	symbols: Optional[Union[str, list]] = None,
+) -> Union[str, dict]:
 	"""Render a DataFrame as CSV for an MCP payload.
 
 	Args:
 		df: The DataFrame (anything else is stringified).
 		index: Keep the index. Only worth it when the index carries data, as in
 			the history frames where it holds the timestamp.
+		output_path: Write the CSV here instead of returning it (default: None).
+		symbols: Symbols the caller asked for, used only when the frame has no
+			'symbol' column to name them.
 
 	Returns:
-		str: The CSV, with the line terminator pinned so the payload does not
-		become CRLF on Windows.
+		Union[str, dict]: The CSV, with the line terminator pinned so the payload
+		does not become CRLF on Windows; or, with an output_path, the envelope
+		describing the file that was written.
 	"""
 	if not isinstance(df, pd.DataFrame):
-		return str(df)
-	return _with_reports(df.to_csv(index=index, lineterminator="\n"), df)
+		return _deliver(str(df), None, output_path, symbols)
+	return _deliver(df.to_csv(index=index, lineterminator="\n"), df, output_path, symbols)
 
 
-def candles_to_csv(df: Any) -> str:
+def candles_to_csv(
+	df: Any,
+	output_path: Optional[str] = None,
+	symbols: Optional[Union[str, list]] = None,
+) -> Union[str, dict]:
 	"""Render a candle DataFrame as CSV, appending any per-pair reports.
 
 	The candle fetchers return what they could retrieve and record what they
@@ -44,16 +57,103 @@ def candles_to_csv(df: Any) -> str:
 
 	Args:
 		df: DataFrame returned by a candle operation (anything else is stringified).
+		output_path: Write the CSV here instead of returning it (default: None).
+		symbols: Symbols the caller asked for. A single-symbol frame carries no
+			'symbol' column, so nothing else names what the file holds.
 
 	Returns:
-		str: The candles as CSV without the index, optionally followed by a
-		'# truncated' block and an '# errors' block.
+		Union[str, dict]: The candles as CSV without the index, optionally
+		followed by a '# truncated' block and an '# errors' block; or, with an
+		output_path, the envelope describing the file that was written.
 	"""
 	if not isinstance(df, pd.DataFrame):
-		return str(df)
+		return _deliver(str(df), None, output_path, symbols)
 
 	compact = _compact(df)
-	return _with_reports(compact.to_csv(index=False, lineterminator="\n"), df)
+	return _deliver(compact.to_csv(index=False, lineterminator="\n"), df, output_path, symbols)
+
+
+def _deliver(csv: str, df: Optional["pd.DataFrame"], output_path: Optional[str], symbols) -> Union[str, dict]:
+	"""Return the CSV, or write it out and return the envelope describing it.
+
+	Without an output_path the caller gets the rows and the trailing report
+	blocks, as it always has. With one, the rows go to the file and the caller
+	gets only what it needs to find and interpret them - which is the point:
+	a year of M1 candles has no business in a context window.
+	"""
+	if output_path is None:
+		return csv if df is None else _with_reports(csv, df)
+	path = _write(csv, output_path)
+	return _envelope(path, df if df is not None else pd.DataFrame(), symbols)
+
+
+def _write(csv: str, output_path: str) -> str:
+	"""Write the CSV, creating any missing parent directories. Returns the path.
+
+	newline='' rather than the default: the CSV already ends its lines with
+	'\\n', and text mode on Windows would turn every one of them into '\\r\\n'.
+	"""
+	path = os.path.abspath(os.path.expanduser(output_path))
+	parent = os.path.dirname(path)
+	if parent:
+		os.makedirs(parent, exist_ok=True)
+	with open(path, "w", encoding="utf-8", newline="") as handle:
+		handle.write(csv)
+	return path
+
+
+def _envelope(path: str, df: "pd.DataFrame", symbols) -> dict:
+	"""Describe the file that was just written.
+
+	Everything the trailing blocks would have said, plus where the rows went and
+	what they span, so the caller can decide whether to read the file at all.
+	"""
+	first_time, last_time = _span(df)
+	return {
+		"path": path,
+		"rows": len(df),
+		"symbols": _symbols(df, symbols),
+		"first_time": first_time,
+		"last_time": last_time,
+		"timezone": output_timezone_name() if _has_timestamps(df) else None,
+		"errors": list(df.attrs.get("errors") or []),
+		"truncated": list(df.attrs.get("truncated") or []),
+	}
+
+
+def _span(df: "pd.DataFrame") -> tuple:
+	"""The earliest and latest timestamp in the frame, as ISO strings."""
+	series = _timestamps(df)
+	if series is None or series.empty:
+		return None, None
+	return series.min().isoformat(), series.max().isoformat()
+
+
+def _timestamps(df: "pd.DataFrame") -> Optional["pd.Series"]:
+	"""The frame's timestamps: its index for history, its 'time' column for candles."""
+	if pd.api.types.is_datetime64_any_dtype(df.index):
+		return pd.Series(df.index)
+	for column in df.columns:
+		if pd.api.types.is_datetime64_any_dtype(df[column]):
+			return df[column]
+	return None
+
+
+def _symbols(df: "pd.DataFrame", requested) -> list:
+	"""Which symbols the file covers, each named once.
+
+	The rows win when they name their symbol. They only do when more than one
+	was asked for - ``combine`` drops the column otherwise - so a single-symbol
+	file falls back to what the caller requested. History has no such request to
+	fall back on: it filters by a group pattern, so only the rows know.
+	"""
+	if "symbol" in df.columns:
+		return list(dict.fromkeys(df["symbol"].dropna().astype(str)))
+	if requested is None:
+		return []
+	if isinstance(requested, str):
+		return [requested]
+	return [str(symbol) for symbol in requested]
 
 
 def _compact(df: "pd.DataFrame") -> "pd.DataFrame":

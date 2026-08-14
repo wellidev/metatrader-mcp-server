@@ -64,6 +64,11 @@ def operation(connection, *, param: type, optional: Optional[type] = None):
 ### Return Formats
 - **Client operations**: `{"error": False, "message": "...", "data": {...}}` (dict) or DataFrame
 - **MCP tools**: `df.to_csv()` for DataFrames, dict/list for objects
+- **MCP tools with `output_path`**: the candle and history tools write the CSV to
+  the given file and return an envelope instead - `{path, rows, symbols,
+  first_time, last_time, timezone, errors, truncated}`. The trailing `# timezone`
+  / `# truncated` / `# errors` blocks are not written to the file; they become
+  envelope fields. See `_deliver` in `metatrader_mcp/utils.py`.
 - **REST endpoints**: `df.to_dict(orient="records")` or dict (auto JSON)
 
 ### Import Order
