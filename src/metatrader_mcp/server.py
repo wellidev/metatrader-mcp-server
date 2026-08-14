@@ -70,7 +70,9 @@ def get_account_info(ctx: Context) -> dict:
 def get_deals(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500) -> str:
 	"""Get historical deals as CSV, newest first, indexed by time.
 
-	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days.
+	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days. A date
+	without an offset is read in the timezone the CSV names in its trailing
+	'# timezone' block, which is also the timezone the results come back in.
 	limit caps the rows (default 500), keeping the most recent; dropped rows are
 	reported in a trailing '# truncated' block.
 	"""
@@ -83,7 +85,9 @@ def get_deals(ctx: Context, from_date: Optional[str] = None, to_date: Optional[s
 def get_orders(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500) -> str:
 	"""Get historical orders as CSV, newest first, indexed by setup time.
 
-	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days.
+	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days. A date
+	without an offset is read in the timezone the CSV names in its trailing
+	'# timezone' block, which is also the timezone the results come back in.
 	limit caps the rows (default 500), keeping the most recent; dropped rows are
 	reported in a trailing '# truncated' block.
 	"""
@@ -104,7 +108,9 @@ def get_candles_by_date(
 	"""Get candle data for one or more symbols and timeframes in a date range, as CSV.
 
 	symbol_name and timeframe each accept a single value or a list.
-	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'.
+	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'. A date
+	without an offset is read in the timezone the CSV names in its trailing
+	'# timezone' block, which is also the timezone the candles come back in.
 	limit caps the candles per (symbol, timeframe) pair, most recent first
 	(default 100), so the total row count is limit x symbols x timeframes. Raise
 	it deliberately: the payload grows with every pair.

@@ -14,6 +14,8 @@ from unittest.mock import MagicMock
 import pytest
 
 import metatrader_mcp.server as server
+from metatrader_client.timezones import OUTPUT_TIMEZONE_ENV, SERVER_TIMEZONE_ENV
+from metatrader_mcp.utils import init
 
 
 async def enter(lifespan):
@@ -71,3 +73,29 @@ def test_the_client_is_disconnected_when_a_tool_raises(monkeypatch):
     with pytest.raises(ValueError):
         asyncio.run(run())
     client.disconnect.assert_called_once()
+
+
+# --- timezone configuration -------------------------------------------------
+#
+# Both the MCP server and the REST API build their client through init(), so
+# that is where a mistyped zone gets caught: at startup, loudly, rather than on
+# the first request that happens to carry a date.
+
+def test_a_mistyped_output_timezone_refuses_to_start(monkeypatch):
+    monkeypatch.setenv(OUTPUT_TIMEZONE_ENV, "Mars/Olympus_Mons")
+
+    with pytest.raises(ValueError, match=OUTPUT_TIMEZONE_ENV):
+        init(None, None, None)
+
+
+def test_a_mistyped_server_timezone_refuses_to_start(monkeypatch):
+    monkeypatch.setenv(SERVER_TIMEZONE_ENV, "Mars/Olympus_Mons")
+
+    with pytest.raises(ValueError, match=SERVER_TIMEZONE_ENV):
+        init(None, None, None)
+
+
+def test_valid_timezones_leave_the_credential_check_alone(monkeypatch):
+    monkeypatch.setenv(OUTPUT_TIMEZONE_ENV, "America/Sao_Paulo")
+
+    assert init(None, None, None) is None

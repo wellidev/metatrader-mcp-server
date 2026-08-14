@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), os.pa
 
 import pandas as pd
 
+from metatrader_client.timezones import OUTPUT_TIMEZONE_ENV
 from metatrader_mcp.utils import candles_to_csv, frame_to_csv
 
 
@@ -129,3 +130,48 @@ def test_candles_to_csv_accepts_a_frame_without_attrs():
 
 def test_candles_to_csv_passes_through_non_frames():
     assert candles_to_csv("already a string") == "already a string"
+
+
+# --- the timezone the timestamps are in -------------------------------------
+#
+# The compact format drops the offset to save a payload's worth of repetition,
+# so the zone has to be stated somewhere. It goes in a trailing block, like the
+# other things the caller should know about the data.
+
+def test_candles_to_csv_names_the_timezone(monkeypatch):
+    monkeypatch.setenv(OUTPUT_TIMEZONE_ENV, "America/Sao_Paulo")
+    assert candles_to_csv(candle_frame()).endswith("\n\n# timezone: America/Sao_Paulo\n")
+
+
+def test_candles_to_csv_names_the_timezone_even_when_it_is_utc(monkeypatch):
+    monkeypatch.delenv(OUTPUT_TIMEZONE_ENV, raising=False)
+    assert "# timezone: UTC" in candles_to_csv(candle_frame())
+
+
+def test_the_timezone_block_leaves_the_rows_where_they_were():
+    csv = candles_to_csv(candle_frame())
+    assert csv.splitlines()[1].startswith("2026-08-13T14:00,")
+
+
+def test_the_timezone_is_named_before_the_other_blocks():
+    df = candle_frame()
+    df.attrs["errors"] = [{"symbol": "XAUUSDX", "timeframe": "H1", "error": "nope"}]
+    csv = candles_to_csv(df)
+    assert csv.index("# timezone") < csv.index("# errors")
+
+
+def test_frame_to_csv_names_the_timezone_of_a_datetime_index(monkeypatch):
+    monkeypatch.setenv(OUTPUT_TIMEZONE_ENV, "America/Sao_Paulo")
+    df = pd.DataFrame({"profit": [5.9]}, index=pd.to_datetime(["2026-08-13 14:00"], utc=True))
+    df.index.name = "time"
+    assert "# timezone: America/Sao_Paulo" in frame_to_csv(df, index=True)
+
+
+def test_frame_to_csv_names_the_timezone_of_a_datetime_column(monkeypatch):
+    monkeypatch.setenv(OUTPUT_TIMEZONE_ENV, "America/Sao_Paulo")
+    df = pd.DataFrame({"time": pd.to_datetime(["2026-08-13 14:00"], utc=True), "profit": [5.9]})
+    assert "# timezone: America/Sao_Paulo" in frame_to_csv(df)
+
+
+def test_a_frame_without_timestamps_says_nothing_about_timezones():
+    assert "# timezone" not in frame_to_csv(sample_frame())

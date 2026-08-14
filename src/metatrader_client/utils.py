@@ -8,9 +8,9 @@ This module provides helper functions for common operations.
 """
 
 import pandas as pd
-import pytz
-from datetime import datetime
 from typing import List, Dict, Any, Optional, Union, Tuple
+
+from .timezones import to_output_series
 
 
 def validate_limit(limit: Optional[int]) -> Optional[int]:
@@ -99,16 +99,9 @@ def convert_positions_to_dataframe(
     
     # Convert time from MT5 time integer to DataFrame suitable time format
     if 'time' in result.columns and result['time'].notna().any():
-        # Convert to datetime from Unix timestamp (seconds)
-        result['time'] = pd.to_datetime(result['time'], unit='s')
-        
-        # Convert from UTC to local timezone
-        # Get the local timezone
-        local_tz = datetime.now().astimezone().tzinfo
-        
-        # Convert UTC time to local timezone
-        result['time'] = result['time'].dt.tz_localize('UTC').dt.tz_convert(local_tz)
-    
+        result['time'] = to_output_series(result['time'])
+
+
     # Sort the DataFrame if sort_by is provided
     if sort_by is not None and sort_by in result.columns:
         result = result.sort_values(by=sort_by, ascending=ascending)

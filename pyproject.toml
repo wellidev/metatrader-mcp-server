@@ -41,7 +41,10 @@ dependencies = [
   # mcp 2.0 removed mcp.server.fastmcp, which metatrader_mcp.server imports.
   "mcp[cli]>=1.6.0,<2",
   "click>=8.0.0",
-  "pytz",
+  # zoneinfo reads the operating system's timezone database, which Windows
+  # does not have. Without this the zone names in MT5_TIMEZONE and
+  # MT5_SERVER_TIMEZONE would fail to resolve on the platform MT5 runs on.
+  "tzdata",
   "websockets>=13.0",
 ]
 

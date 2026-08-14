@@ -4,6 +4,7 @@ from typing import Any, Optional, Union
 import pandas as pd
 
 from metatrader_client import client
+from metatrader_client.timezones import output_timezone_name, validate_timezones
 
 
 # Candle timestamps always land on a minute boundary and are always UTC, so the
@@ -74,17 +75,39 @@ def _compact(df: "pd.DataFrame") -> "pd.DataFrame":
 
 
 def _with_reports(csv: str, df: "pd.DataFrame") -> str:
-	"""Append the trailing report blocks a frame carries in its attrs.
+	"""Append the trailing blocks that describe the data above them.
 
-	Operations return what they could retrieve and record the rest in
-	``df.attrs``: rows dropped to a limit under 'truncated', pairs that failed
-	under 'errors'. Each becomes its own marked CSV block after a blank line, so
-	one string carries the data and everything the caller should know about it.
+	First the timezone the timestamps are in, then what the operation could not
+	deliver: rows dropped to a limit under 'truncated' and pairs that failed
+	under 'errors', both recorded in ``df.attrs``. Each becomes its own marked
+	block after a blank line, so one string carries the data and everything the
+	caller should know about it.
 	"""
 	blocks = [csv]
+	blocks.extend(_timezone_block(df))
 	blocks.extend(_report(df.attrs.get("truncated"), "truncated"))
 	blocks.extend(_report(df.attrs.get("errors"), "errors"))
 	return "\n".join(blocks)
+
+
+def _timezone_block(df: "pd.DataFrame") -> list:
+	"""Name the zone the timestamps are in, when the frame has any.
+
+	The compact candle format drops the offset because it repeats on every row,
+	and a bare '2026-08-13T14:00' means nothing without knowing which clock it
+	is on. The zone name rather than the offset: a range crossing a daylight
+	saving change has two offsets but only ever one zone.
+	"""
+	if not _has_timestamps(df):
+		return []
+	return [f"# timezone: {output_timezone_name()}\n"]
+
+
+def _has_timestamps(df: "pd.DataFrame") -> bool:
+	"""Whether the frame carries a datetime anywhere the caller will read it."""
+	if pd.api.types.is_datetime64_any_dtype(df.index):
+		return True
+	return any(pd.api.types.is_datetime64_any_dtype(df[column]) for column in df.columns)
 
 
 def _report(rows: Any, name: str) -> list:
@@ -133,7 +156,14 @@ def init(
 
 	Returns:
 		Optional[client.MT5Client]: MT5Client instance if all parameters are provided, None otherwise
+
+	Raises:
+		ValueError: If MT5_TIMEZONE or MT5_SERVER_TIMEZONE names an unknown zone.
 	"""
+
+	# Checked before the connection is attempted: a typo here is cheap to find
+	# now and expensive to find in a timestamp three days from now.
+	validate_timezones()
 
 	if login and password and server:
 		config = {

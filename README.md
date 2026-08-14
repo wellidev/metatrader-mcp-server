@@ -597,6 +597,10 @@ SERVER=MetaQuotes-Demo
 
 # Optional: Specify custom MT5 terminal path (auto-detected if not provided)
 # MT5_PATH=C:\Program Files\MetaTrader 5\terminal64.exe
+
+# Optional: Timezones for the dates going in and out (see below)
+# MT5_SERVER_TIMEZONE=Europe/Riga
+# MT5_TIMEZONE=America/Sao_Paulo
 ```
 
 Then start the server without arguments:
@@ -606,6 +610,43 @@ metatrader-http-server
 ```
 
 The server will automatically load credentials from the `.env` file.
+
+### Timezone Configuration
+
+MetaTrader 5 stamps every timestamp in the broker's own timezone and encodes it
+as if it were UTC. Nothing in the API says which zone that is, so it has to be
+declared - otherwise a broker on EET returns candles and deals two or three
+hours away from where you expect them.
+
+| Env Var | Default | Description |
+|---------|---------|-------------|
+| `MT5_SERVER_TIMEZONE` | `UTC` | The broker's timezone, e.g. `Europe/Riga`. Check your broker before trusting the default; most forex servers run on EET. |
+| `MT5_TIMEZONE` | `UTC` | The timezone dates are returned in, e.g. `America/Sao_Paulo`. |
+
+```env
+MT5_SERVER_TIMEZONE=Europe/Riga
+MT5_TIMEZONE=America/Sao_Paulo
+```
+
+Both take **IANA zone names, not fixed offsets**. A broker on EET moves between
+UTC+2 and UTC+3 during the year, so `UTC+3` would render half of any long
+history an hour out; a named zone resolves DST per timestamp. An unknown name
+stops the server at startup rather than at the first request carrying a date.
+
+`MT5_TIMEZONE` works in both directions: a `from_date` or `to_date` sent without
+an offset is read in that zone, so the range you ask for and the timestamps you
+get back are on the same clock. A date sent *with* an explicit offset
+(`2026-08-13T09:00-03:00`, or a trailing `Z`) is taken at face value.
+
+CSV payloads carry the zone in a trailing block, since the compact candle
+format drops the per-row offset:
+
+```csv
+time,open,high,low,close,tick_volume
+2026-08-13T14:00,1.16412,1.16480,1.16390,1.16471,4821
+
+# timezone: America/Sao_Paulo
+```
 
 ### MCP Transport Configuration
 
