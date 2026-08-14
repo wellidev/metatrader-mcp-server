@@ -1,8 +1,10 @@
 from typing import List, Optional, Sequence, Tuple, Union
 import pandas as pd
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta
 import MetaTrader5 as mt5
 from ..exceptions import MarketDataError
+from ..timezones import to_output_series
+from ..utils import parse_date  # re-exported: the date parser history shares
 from ._candles_common import (
     CandleResult,
     combine,
@@ -84,28 +86,6 @@ def get_candles_by_date(
     return combine(results, symbols, timeframes, group)
 
 
-def parse_date(date_str, is_to_date=False):
-    """Coerce a date string or datetime into a UTC-aware datetime.
-
-    A bare 'YYYY-MM-DD' is widened to cover the whole day: start of day for a
-    range start, end of day for a range end.
-    """
-    if isinstance(date_str, datetime):
-        if date_str.tzinfo is None:
-            return date_str.replace(tzinfo=timezone.utc)
-        return date_str
-    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
-        try:
-            dt = datetime.strptime(date_str, fmt)
-            if fmt == "%Y-%m-%d":
-                if is_to_date:
-                    dt = dt.replace(hour=23, minute=59)
-                else:
-                    dt = dt.replace(hour=0, minute=0)
-            return dt.replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-    raise ValueError(f"Invalid date format: {date_str}. Expected 'yyyy-MM-dd' or 'yyyy-MM-dd HH:mm'")
 
 
 def _fetch_one(
@@ -135,7 +115,7 @@ def _fetch_one(
     if candles is None or len(candles) == 0:
         raise MarketDataError(f"Failed to retrieve historical data for symbol '{symbol_name}' with timeframe '{timeframe}'")
     df = pd.DataFrame(candles)
-    df['time'] = pd.to_datetime(df['time'], unit='s', utc=True)
+    df['time'] = to_output_series(df['time'])
     df = df.sort_values('time', ascending=False)
     available = len(df)
     return df.head(limit), available

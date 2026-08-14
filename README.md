@@ -582,6 +582,35 @@ client.disconnect()
 - `get_deals` - Get historical completed trades
 - `get_orders` - Get historical order records
 
+### Writing Results to a File
+
+`get_candles_latest`, `get_candles_by_date`, `get_deals` and `get_orders` accept
+an optional `output_path`. With it, the CSV is written to that file and the call
+returns only a summary of what landed there:
+
+```json
+{
+  "path": "C:/data/eurusd-h1.csv",
+  "rows": 4800,
+  "symbols": ["EURUSD", "GBPUSD"],
+  "first_time": "2026-06-01T00:00:00+03:00",
+  "last_time": "2026-08-14T17:00:00+03:00",
+  "timezone": "Europe/Riga",
+  "errors": [],
+  "truncated": []
+}
+```
+
+The file holds the data alone - the `# timezone`, `# truncated` and `# errors`
+blocks that normally trail the CSV become fields of the summary, so the file
+stays a CSV any reader can open. The path may be absolute or relative to the
+server's working directory; missing directories are created and an existing file
+is overwritten. Nothing cleans these files up afterwards.
+
+Use it for anything long or many-symbol: a year of M1 candles is megabytes of
+CSV, and an assistant that only means to run a backtest over them does not need
+the rows in its context to do it.
+
 ---
 
 ## 🔧 Advanced Configuration
@@ -597,6 +626,10 @@ SERVER=MetaQuotes-Demo
 
 # Optional: Specify custom MT5 terminal path (auto-detected if not provided)
 # MT5_PATH=C:\Program Files\MetaTrader 5\terminal64.exe
+
+# Optional: Timezones for the dates going in and out (see below)
+# MT5_SERVER_TIMEZONE=Europe/Riga
+# MT5_TIMEZONE=America/Sao_Paulo
 ```
 
 Then start the server without arguments:
@@ -606,6 +639,52 @@ metatrader-http-server
 ```
 
 The server will automatically load credentials from the `.env` file.
+
+### Timezone Configuration
+
+MetaTrader 5 stamps every timestamp in the broker's own timezone and encodes it
+as if it were UTC. Nothing in the API says which zone that is, so it has to be
+declared - otherwise a broker on EET returns candles and deals two or three
+hours away from where you expect them.
+
+| Env Var | Default | Description |
+|---------|---------|-------------|
+| `MT5_SERVER_TIMEZONE` | `UTC` | The broker's timezone, e.g. `Europe/Riga`. Check your broker before trusting the default; most forex servers run on EET. |
+| `MT5_TIMEZONE` | `UTC` | The timezone dates are returned in, e.g. `America/Sao_Paulo`. |
+
+```env
+MT5_SERVER_TIMEZONE=Europe/Riga
+MT5_TIMEZONE=America/Sao_Paulo
+```
+
+Both take **IANA zone names, not fixed offsets**. A broker on EET moves between
+UTC+2 and UTC+3 during the year, so `UTC+3` would render half of any long
+history an hour out; a named zone resolves DST per timestamp. An unknown name
+stops the server at startup rather than at the first request carrying a date.
+
+`MT5_TIMEZONE` works in both directions: a `from_date` or `to_date` sent without
+an offset is read in that zone, so the range you ask for and the timestamps you
+get back are on the same clock. A date sent *with* an explicit offset
+(`2026-08-13T09:00-03:00`, or a trailing `Z`) is taken at face value.
+
+Dates go in as ISO 8601, `YYYY-MM-DD HH:MM` or `YYYY-MM-DD`, everywhere - the
+candle tools and the history tools share one parser. A bare `YYYY-MM-DD` covers
+the whole day it names, at either end of a range.
+
+CSV payloads carry the zone in a trailing block, since the compact candle
+format drops the per-row offset:
+
+```csv
+time,open,high,low,close,tick_volume
+2026-08-13T14:00,1.16412,1.16480,1.16390,1.16471,4821
+
+# timezone: America/Sao_Paulo
+```
+
+The one exception is a frame that spans a daylight saving change: the zone name
+then covers two offsets, so `01:00` before the change and `01:00` after would
+read the same. Those rows keep their offset (`2026-11-01T01:00-0400`) rather
+than become impossible to order.
 
 ### MCP Transport Configuration
 

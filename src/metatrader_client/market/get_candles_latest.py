@@ -2,6 +2,7 @@ from typing import List, Optional, Sequence, Union
 import pandas as pd
 import MetaTrader5 as mt5
 from ..exceptions import MarketDataError
+from ..timezones import to_output_series
 from ._candles_common import (
     CandleResult,
     combine,
@@ -72,6 +73,6 @@ def _fetch_one(symbol_name: str, timeframe: str, tf_code, count: int) -> pd.Data
     if candles is None or len(candles) == 0:
         raise MarketDataError(f"Failed to retrieve candle data for symbol '{symbol_name}' with timeframe '{timeframe}'")
     df = pd.DataFrame(candles)
-    df['time'] = pd.to_datetime(df['time'], unit='s', utc=True)
+    df['time'] = to_output_series(df['time'])
     df = df.sort_values('time', ascending=False)
     return df

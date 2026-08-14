@@ -1,10 +1,11 @@
 from typing import Dict, Any, List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 
 import MetaTrader5 as mt5  # type: ignore
 # pylint: disable=no-member
 from ..exceptions import DealsHistoryError, ConnectionError
+from ..utils import parse_date
 
 logger = logging.getLogger("MT5History")
 
@@ -23,15 +24,19 @@ def get_deals(
     logger.debug(f"Retrieving deals with parameters: from_date={from_date}, to_date={to_date}, group={group}")
     
     try:
+        # Every date the terminal sees is encoded for the server's clock: a
+        # date read in one zone and compared against another silently shifts
+        # the whole range by the offset between them.
         if from_date is None:
-            from_date = datetime.now() - timedelta(days=30)
-        else:
-            from_date = datetime.strptime(from_date, "%Y-%m-%d") if isinstance(from_date, str) else from_date
-
+            from_date = datetime.now(timezone.utc) - timedelta(days=30)
         if to_date is None:
-            to_date = datetime.now()
-        else:
-            to_date = datetime.strptime(to_date, "%Y-%m-%d") if isinstance(to_date, str) else to_date
+            to_date = datetime.now(timezone.utc)
+
+        # The same parser the candles use, so 'YYYY-MM-DD' means the same range
+        # on both: a bare end date covers the day it names rather than stopping
+        # at its midnight and dropping it.
+        from_date = parse_date(from_date)
+        to_date = parse_date(to_date, is_to_date=True)
 
         logger.debug(f"Retrieving deals by date range: {from_date} to {to_date}")
         if group is not None:

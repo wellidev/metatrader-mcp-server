@@ -1,9 +1,10 @@
 from typing import Dict, Any, List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import logging
 import MetaTrader5 as mt5  # type: ignore
 # pylint: disable=no-member
 from ..exceptions import OrdersHistoryError, ConnectionError
+from ..utils import parse_date
 
 logger = logging.getLogger("MT5History")
 
@@ -21,15 +22,19 @@ def get_orders(
         orders = None
         logger.debug(f"Retrieving orders with parameters: from_date={from_date}, to_date={to_date}, group={group}")
         try:
+            # Every date the terminal sees is encoded for the server's clock:
+            # a date read in one zone and compared against another silently
+            # shifts the whole range by the offset between them.
             if from_date is None:
-                from_date = datetime.now() - timedelta(days=30)
-            else:
-                from_date = datetime.strptime(from_date, '%Y-%m-%d')
-        
+                from_date = datetime.now(timezone.utc) - timedelta(days=30)
             if to_date is None:
-                to_date = datetime.now()
-            else:
-                to_date = datetime.strptime(to_date, '%Y-%m-%d')
+                to_date = datetime.now(timezone.utc)
+
+            # The same parser the candles use, so 'YYYY-MM-DD' means the same
+            # range on both: a bare end date covers the day it names rather than
+            # stopping at its midnight and dropping it.
+            from_date = parse_date(from_date)
+            to_date = parse_date(to_date, is_to_date=True)
             if group is not None:
                 orders = mt5.history_orders_get(from_date, to_date, group=group)
             else:

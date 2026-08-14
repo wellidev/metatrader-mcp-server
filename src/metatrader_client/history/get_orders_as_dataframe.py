@@ -3,6 +3,7 @@ import pandas as pd
 import logging
 from .get_orders import get_orders
 from ..exceptions import OrdersHistoryError
+from ..timezones import to_output_series
 from ..utils import validate_limit
 
 logger = logging.getLogger("MT5History")
@@ -66,7 +67,7 @@ def get_orders_as_dataframe(
         df = pd.DataFrame(orders)
         for col in ['time_setup', 'time_done', 'time_expiration']:
             if col in df.columns:
-                df[col] = pd.to_datetime(df[col], unit='s')
+                df[col] = to_output_series(df[col])
         if 'time_setup' in df.columns:
             df.set_index('time_setup', inplace=True)
             df = df.sort_index(ascending=False)

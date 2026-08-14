@@ -67,29 +67,43 @@ def get_account_info(ctx: Context) -> dict:
 	return client.account.get_trade_statistics()
 
 @mcp.tool()
-def get_deals(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500) -> str:
+def get_deals(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500, output_path: Optional[str] = None) -> Union[str, dict]:
 	"""Get historical deals as CSV, newest first, indexed by time.
 
-	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days.
+	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'.
+	Defaults to the last 30 days. A bare 'YYYY-MM-DD' covers the whole day it
+	names, at both ends of the range. A date without an offset is read in the
+	timezone the CSV names in its trailing '# timezone' block, which is also the
+	timezone the results come back in.
 	limit caps the rows (default 500), keeping the most recent; dropped rows are
 	reported in a trailing '# truncated' block.
+	output_path writes the CSV to that file instead of returning it, and returns
+	{path, rows, symbols, first_time, last_time, timezone, errors, truncated}.
+	Use it when you want the deals on disk rather than in the reply.
 	"""
 	client = get_client(ctx)
 	df = client.history.get_deals_as_dataframe(from_date=from_date, to_date=to_date, group=symbol, limit=limit)
 	# The index holds the timestamp here, so it is worth its bytes.
-	return frame_to_csv(df, index=True)
+	return frame_to_csv(df, index=True, output_path=output_path)
 
 @mcp.tool()
-def get_orders(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500) -> str:
+def get_orders(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500, output_path: Optional[str] = None) -> Union[str, dict]:
 	"""Get historical orders as CSV, newest first, indexed by setup time.
 
-	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days.
+	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'.
+	Defaults to the last 30 days. A bare 'YYYY-MM-DD' covers the whole day it
+	names, at both ends of the range. A date without an offset is read in the
+	timezone the CSV names in its trailing '# timezone' block, which is also the
+	timezone the results come back in.
 	limit caps the rows (default 500), keeping the most recent; dropped rows are
 	reported in a trailing '# truncated' block.
+	output_path writes the CSV to that file instead of returning it, and returns
+	{path, rows, symbols, first_time, last_time, timezone, errors, truncated}.
+	Use it when you want the orders on disk rather than in the reply.
 	"""
 	client = get_client(ctx)
 	df = client.history.get_orders_as_dataframe(from_date=from_date, to_date=to_date, group=symbol, limit=limit)
-	return frame_to_csv(df, index=True)
+	return frame_to_csv(df, index=True, output_path=output_path)
 
 @mcp.tool()
 def get_candles_by_date(
@@ -100,11 +114,14 @@ def get_candles_by_date(
 	to_date: Optional[str] = None,
 	group: Optional[str] = None,
 	limit: int = 100,
-) -> str:
+	output_path: Optional[str] = None,
+) -> Union[str, dict]:
 	"""Get candle data for one or more symbols and timeframes in a date range, as CSV.
 
 	symbol_name and timeframe each accept a single value or a list.
-	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'.
+	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'. A date
+	without an offset is read in the timezone the CSV names in its trailing
+	'# timezone' block, which is also the timezone the candles come back in.
 	limit caps the candles per (symbol, timeframe) pair, most recent first
 	(default 100), so the total row count is limit x symbols x timeframes. Raise
 	it deliberately: the payload grows with every pair.
@@ -116,10 +133,14 @@ def get_candles_by_date(
 	Pairs with more candles available than limit allowed are listed in a trailing
 	'# truncated' block, and pairs that fail in a '# errors' block instead of
 	failing the whole call.
+	output_path writes the CSV to that file instead of returning it, and returns
+	{path, rows, symbols, first_time, last_time, timezone, errors, truncated}.
+	Prefer it for anything long or many-symbol: the candles land on disk and only
+	the summary comes back.
 	"""
 	client = get_client(ctx)
 	df = client.market.get_candles_by_date(symbol_name=symbol_name, timeframe=timeframe, from_date=from_date, to_date=to_date, group=group, limit=limit)
-	return candles_to_csv(df)
+	return candles_to_csv(df, output_path=output_path, symbols=symbol_name)
 
 @mcp.tool()
 def get_candles_latest(
@@ -128,7 +149,8 @@ def get_candles_latest(
 	timeframe: Union[str, List[str]],
 	count: int = 100,
 	group: Optional[str] = None,
-) -> str:
+	output_path: Optional[str] = None,
+) -> Union[str, dict]:
 	"""Get the latest N candles for one or more symbols and timeframes, as CSV.
 
 	symbol_name and timeframe each accept a single value or a list; count applies
@@ -140,10 +162,14 @@ def get_candles_latest(
 	'symbol' and 'timeframe' columns appear only for the dimensions that vary.
 	Pairs that fail are listed in a trailing '# errors' block instead of failing
 	the whole call.
+	output_path writes the CSV to that file instead of returning it, and returns
+	{path, rows, symbols, first_time, last_time, timezone, errors, truncated}.
+	Prefer it for a large count or many pairs: the candles land on disk and only
+	the summary comes back.
 	"""
 	client = get_client(ctx)
 	df = client.market.get_candles_latest(symbol_name=symbol_name, timeframe=timeframe, count=count, group=group)
-	return candles_to_csv(df)
+	return candles_to_csv(df, output_path=output_path, symbols=symbol_name)
 
 @mcp.tool()
 def get_symbol_price(ctx: Context, symbol_name: str) -> dict:
