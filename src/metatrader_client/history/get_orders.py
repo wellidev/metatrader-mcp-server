@@ -4,7 +4,7 @@ import logging
 import MetaTrader5 as mt5  # type: ignore
 # pylint: disable=no-member
 from ..exceptions import OrdersHistoryError, ConnectionError
-from ..timezones import to_mt5_datetime
+from ..utils import parse_date
 
 logger = logging.getLogger("MT5History")
 
@@ -27,16 +27,14 @@ def get_orders(
             # shifts the whole range by the offset between them.
             if from_date is None:
                 from_date = datetime.now(timezone.utc) - timedelta(days=30)
-            elif isinstance(from_date, str):
-                from_date = datetime.strptime(from_date, '%Y-%m-%d')
-
             if to_date is None:
                 to_date = datetime.now(timezone.utc)
-            elif isinstance(to_date, str):
-                to_date = datetime.strptime(to_date, '%Y-%m-%d')
 
-            from_date = to_mt5_datetime(from_date)
-            to_date = to_mt5_datetime(to_date)
+            # The same parser the candles use, so 'YYYY-MM-DD' means the same
+            # range on both: a bare end date covers the day it names rather than
+            # stopping at its midnight and dropping it.
+            from_date = parse_date(from_date)
+            to_date = parse_date(to_date, is_to_date=True)
             if group is not None:
                 orders = mt5.history_orders_get(from_date, to_date, group=group)
             else:

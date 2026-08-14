@@ -70,9 +70,11 @@ def get_account_info(ctx: Context) -> dict:
 def get_deals(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500, output_path: Optional[str] = None) -> Union[str, dict]:
 	"""Get historical deals as CSV, newest first, indexed by time.
 
-	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days. A date
-	without an offset is read in the timezone the CSV names in its trailing
-	'# timezone' block, which is also the timezone the results come back in.
+	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'.
+	Defaults to the last 30 days. A bare 'YYYY-MM-DD' covers the whole day it
+	names, at both ends of the range. A date without an offset is read in the
+	timezone the CSV names in its trailing '# timezone' block, which is also the
+	timezone the results come back in.
 	limit caps the rows (default 500), keeping the most recent; dropped rows are
 	reported in a trailing '# truncated' block.
 	output_path writes the CSV to that file instead of returning it, and returns
@@ -88,9 +90,11 @@ def get_deals(ctx: Context, from_date: Optional[str] = None, to_date: Optional[s
 def get_orders(ctx: Context, from_date: Optional[str] = None, to_date: Optional[str] = None, symbol: Optional[str] = None, limit: int = 500, output_path: Optional[str] = None) -> Union[str, dict]:
 	"""Get historical orders as CSV, newest first, indexed by setup time.
 
-	Date input in format: 'YYYY-MM-DD'. Defaults to the last 30 days. A date
-	without an offset is read in the timezone the CSV names in its trailing
-	'# timezone' block, which is also the timezone the results come back in.
+	Date input in format: ISO 8601 or 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM'.
+	Defaults to the last 30 days. A bare 'YYYY-MM-DD' covers the whole day it
+	names, at both ends of the range. A date without an offset is read in the
+	timezone the CSV names in its trailing '# timezone' block, which is also the
+	timezone the results come back in.
 	limit caps the rows (default 500), keeping the most recent; dropped rows are
 	reported in a trailing '# truncated' block.
 	output_path writes the CSV to that file instead of returning it, and returns

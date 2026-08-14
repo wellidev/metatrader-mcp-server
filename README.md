@@ -667,6 +667,10 @@ an offset is read in that zone, so the range you ask for and the timestamps you
 get back are on the same clock. A date sent *with* an explicit offset
 (`2026-08-13T09:00-03:00`, or a trailing `Z`) is taken at face value.
 
+Dates go in as ISO 8601, `YYYY-MM-DD HH:MM` or `YYYY-MM-DD`, everywhere - the
+candle tools and the history tools share one parser. A bare `YYYY-MM-DD` covers
+the whole day it names, at either end of a range.
+
 CSV payloads carry the zone in a trailing block, since the compact candle
 format drops the per-row offset:
 
@@ -676,6 +680,11 @@ time,open,high,low,close,tick_volume
 
 # timezone: America/Sao_Paulo
 ```
+
+The one exception is a frame that spans a daylight saving change: the zone name
+then covers two offsets, so `01:00` before the change and `01:00` after would
+read the same. Those rows keep their offset (`2026-11-01T01:00-0400`) rather
+than become impossible to order.
 
 ### MCP Transport Configuration
 

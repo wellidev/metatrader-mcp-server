@@ -7,9 +7,13 @@ from metatrader_client import client
 from metatrader_client.timezones import output_timezone_name, validate_timezones
 
 
-# Candle timestamps always land on a minute boundary and are always UTC, so the
-# seconds and the offset repeat identically on every row.
+# Candle timestamps always land on a minute boundary, so the seconds repeat
+# identically on every row and are dropped. The offset usually repeats too, and
+# the trailing '# timezone' block names the zone it belongs to - but a frame
+# spanning a daylight saving change carries two offsets, and there dropping it
+# would leave two different instants reading the same.
 CANDLE_TIME_FORMAT = "%Y-%m-%dT%H:%M"
+CANDLE_TIME_FORMAT_WITH_OFFSET = "%Y-%m-%dT%H:%M%z"
 
 # Volume and spread fields that some brokers never populate. A column of nothing
 # but zeros carries no information, so it is dropped rather than repeated.
@@ -83,8 +87,12 @@ def _deliver(csv: str, df: Optional["pd.DataFrame"], output_path: Optional[str],
 	"""
 	if output_path is None:
 		return csv if df is None else _with_reports(csv, df)
-	path = _write(csv, output_path)
-	return _envelope(path, df if df is not None else pd.DataFrame(), symbols)
+	if df is None:
+		# Nothing to describe, and an envelope reading 'rows: 0, errors: []' over
+		# a file holding whatever this was would be a lie the caller cannot see
+		# through. Better to fail where the mistake is.
+		raise TypeError(f"Expected a DataFrame to write to {output_path}, got: {csv}")
+	return _envelope(_write(csv, output_path), df, symbols)
 
 
 def _write(csv: str, output_path: str) -> str:
@@ -164,7 +172,7 @@ def _compact(df: "pd.DataFrame") -> "pd.DataFrame":
 	view = df
 	if "time" in view.columns and pd.api.types.is_datetime64_any_dtype(view["time"]):
 		view = view.copy()
-		view["time"] = view["time"].dt.strftime(CANDLE_TIME_FORMAT)
+		view["time"] = view["time"].dt.strftime(_time_format(view["time"]))
 
 	empty = [
 		column
@@ -172,6 +180,20 @@ def _compact(df: "pd.DataFrame") -> "pd.DataFrame":
 		if column in view.columns and (view[column] == 0).all()
 	]
 	return view.drop(columns=empty) if empty else view
+
+
+def _time_format(times: "pd.Series") -> str:
+	"""Keep the offset only when the frame has more than one to keep.
+
+	Across a daylight saving fall-back the zone name no longer identifies the
+	offset - that is what having two of them means - so 01:00 before the change
+	and 01:00 after render identically and cannot even be put back in order.
+	"""
+	if not isinstance(times.dtype, pd.DatetimeTZDtype):
+		return CANDLE_TIME_FORMAT
+	if times.dt.strftime("%z").nunique() > 1:
+		return CANDLE_TIME_FORMAT_WITH_OFFSET
+	return CANDLE_TIME_FORMAT
 
 
 def _with_reports(csv: str, df: "pd.DataFrame") -> str:

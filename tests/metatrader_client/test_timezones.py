@@ -159,3 +159,31 @@ def test_to_mt5_datetime_round_trips_with_to_output_datetime(zones):
     asked = datetime(2026, 7, 15, 9, 30)
     epoch = int(to_mt5_datetime(asked).timestamp())
     assert to_output_datetime(epoch).replace(tzinfo=None) == asked
+
+
+# --- one timestamp, one answer ----------------------------------------------
+#
+# A tick and a bar carrying the same reading must come back as the same
+# instant. They took different code paths, and the paths disagreed on the hour
+# a spring-forward skips: one shifted past the gap, the other kept the reading
+# and resolved it an offset away.
+
+def test_a_reading_in_a_spring_forward_gap_agrees_with_the_series(zones):
+    zones()
+    # Riga goes 03:00 -> 04:00 on 2026-03-29, so 03:30 is a reading its clock
+    # never shows.
+    epoch = server_epoch("2026-03-29 03:30")
+    assert to_output_datetime(epoch) == to_output_series(pd.Series([epoch])).iloc[0]
+
+
+def test_an_ordinary_reading_agrees_with_the_series(zones):
+    zones()
+    epoch = server_epoch("2026-01-15 12:00")
+    assert to_output_datetime(epoch) == to_output_series(pd.Series([epoch])).iloc[0]
+
+
+def test_a_repeated_hour_agrees_with_the_series(zones):
+    zones()
+    # Riga shows 03:30 twice on 2026-10-25; both paths take the first.
+    epoch = server_epoch("2026-10-25 03:30")
+    assert to_output_datetime(epoch) == to_output_series(pd.Series([epoch])).iloc[0]

@@ -8,9 +8,56 @@ This module provides helper functions for common operations.
 """
 
 import pandas as pd
+from datetime import datetime
 from typing import List, Dict, Any, Optional, Union, Tuple
 
-from .timezones import to_output_series
+from .timezones import to_mt5_datetime, to_output_series
+
+
+# Tried in order, ahead of ISO 8601, because a bare date has to be recognized as
+# a bare date: only then does it get widened to cover the whole day.
+DATE_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d")
+
+
+def parse_date(date_str: Union[str, datetime], is_to_date: bool = False) -> datetime:
+    """Coerce a date string or datetime into the encoding mt5 expects.
+
+    Accepts ISO 8601, 'YYYY-MM-DD HH:MM' and 'YYYY-MM-DD'. A date without an
+    offset is read in the output timezone; see ``metatrader_client.timezones``.
+    A bare 'YYYY-MM-DD' is widened to cover the whole day: start of day for a
+    range start, end of day for a range end.
+
+    Args:
+        date_str: The date to read, as a string or a datetime.
+        is_to_date: Whether this ends a range, which decides how a bare date is
+            widened (default: False).
+
+    Returns:
+        datetime: The server's wall clock for that instant, labelled UTC.
+
+    Raises:
+        ValueError: If the string matches no recognized format.
+    """
+    if isinstance(date_str, datetime):
+        return to_mt5_datetime(date_str)
+
+    for fmt in DATE_FORMATS:
+        try:
+            moment = datetime.strptime(date_str, fmt)
+        except ValueError:
+            continue
+        if fmt == "%Y-%m-%d":
+            moment = moment.replace(hour=23, minute=59) if is_to_date else moment.replace(hour=0, minute=0)
+        return to_mt5_datetime(moment)
+
+    try:
+        # Last, and given the whole string: the tools advertise ISO 8601 and an
+        # assistant sends it by reflex, offset and all.
+        return to_mt5_datetime(datetime.fromisoformat(date_str))
+    except (ValueError, TypeError):
+        raise ValueError(
+            f"Invalid date format: {date_str}. Expected ISO 8601, 'yyyy-MM-dd HH:mm' or 'yyyy-MM-dd'"
+        )
 
 
 def validate_limit(limit: Optional[int]) -> Optional[int]:

@@ -75,6 +75,39 @@ def test_a_date_with_an_explicit_offset_is_taken_at_face_value():
     assert parse_date(asked) == datetime(2026, 1, 15, 12, 0, tzinfo=timezone.utc)
 
 
+# --- the ISO 8601 the tools advertise ---------------------------------------
+#
+# The docstrings promise ISO 8601 and an assistant will send it by reflex. Only
+# two strptime formats were accepted, so every ISO form raised instead.
+
+def test_an_iso_date_is_read_in_the_output_zone():
+    # 09:00 in Sao Paulo is 12:00 UTC, which the terminal calls 14:00.
+    assert parse_date("2026-01-15T09:00") == datetime(2026, 1, 15, 14, 0, tzinfo=timezone.utc)
+
+
+def test_an_iso_date_with_an_offset_is_taken_at_face_value():
+    assert parse_date("2026-01-15T10:00:00+00:00") == datetime(
+        2026, 1, 15, 12, 0, tzinfo=timezone.utc
+    )
+
+
+def test_an_iso_date_with_a_z_suffix_is_taken_at_face_value():
+    assert parse_date("2026-01-15T10:00:00Z") == datetime(
+        2026, 1, 15, 12, 0, tzinfo=timezone.utc
+    )
+
+
+def test_an_iso_date_carrying_seconds_keeps_them():
+    assert parse_date("2026-01-15T09:00:30") == datetime(
+        2026, 1, 15, 14, 0, 30, tzinfo=timezone.utc
+    )
+
+
+def test_a_date_in_no_recognized_format_still_says_so():
+    with pytest.raises(ValueError, match="Invalid date format"):
+        parse_date("last tuesday")
+
+
 # --- dates going out: history ------------------------------------------------
 
 class FakeHistory:
@@ -110,6 +143,29 @@ def test_deals_read_a_bare_from_date_in_the_output_zone(history):
 def test_orders_read_a_bare_from_date_in_the_output_zone(history):
     get_orders(FakeConnection(), from_date="2026-01-15")
     assert history.calls[0][0] == datetime(2026, 1, 15, 5, 0, tzinfo=timezone.utc)
+
+
+def test_deals_read_a_bare_to_date_as_the_end_of_the_day(history):
+    """A range ending '2026-01-15' that stops at midnight leaves the whole named
+    day out of the results, which is never what the caller meant."""
+    get_deals(FakeConnection(), to_date="2026-01-15")
+    assert history.calls[0][1] == datetime(2026, 1, 16, 4, 59, tzinfo=timezone.utc)
+
+
+def test_orders_read_a_bare_to_date_as_the_end_of_the_day(history):
+    get_orders(FakeConnection(), to_date="2026-01-15")
+    assert history.calls[0][1] == datetime(2026, 1, 16, 4, 59, tzinfo=timezone.utc)
+
+
+def test_deals_accept_an_iso_date(history):
+    """History and candles read their dates the same way or not at all."""
+    get_deals(FakeConnection(), from_date="2026-01-15T09:00")
+    assert history.calls[0][0] == datetime(2026, 1, 15, 14, 0, tzinfo=timezone.utc)
+
+
+def test_orders_accept_an_iso_date(history):
+    get_orders(FakeConnection(), from_date="2026-01-15T09:00")
+    assert history.calls[0][0] == datetime(2026, 1, 15, 14, 0, tzinfo=timezone.utc)
 
 
 def test_the_default_range_ends_at_the_servers_wall_clock(history):

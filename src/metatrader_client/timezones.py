@@ -85,9 +85,14 @@ def to_output_series(epoch_seconds: pd.Series) -> pd.Series:
 
 
 def to_output_datetime(epoch_seconds: Union[int, float]) -> datetime:
-    """Convert a single mt5 timestamp into the output zone."""
-    server_wall_clock = datetime.fromtimestamp(epoch_seconds, timezone.utc).replace(tzinfo=None)
-    return server_wall_clock.replace(tzinfo=server_timezone()).astimezone(output_timezone())
+    """Convert a single mt5 timestamp into the output zone.
+
+    Delegates to the series conversion rather than repeating it. The two used to
+    be separate implementations and disagreed on the hour a spring-forward
+    skips, so a tick and a bar carrying the same reading came back an offset
+    apart - a difference decided by nothing but which call the caller made.
+    """
+    return to_output_series(pd.Series([epoch_seconds])).iloc[0].to_pydatetime()
 
 
 def to_mt5_datetime(moment: datetime) -> datetime:

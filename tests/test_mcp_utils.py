@@ -4,6 +4,7 @@ import sys, os
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, "src")))
 
 import pandas as pd
+import pytest
 
 from metatrader_client.timezones import OUTPUT_TIMEZONE_ENV
 from metatrader_mcp.utils import candles_to_csv, frame_to_csv
@@ -63,6 +64,32 @@ def test_candles_to_csv_compacts_the_timestamp():
 def test_candles_to_csv_leaves_a_non_datetime_time_column_alone():
     csv = candles_to_csv(candle_frame(time=["a", "b"]))
     assert csv.splitlines()[1].startswith("a,")
+
+
+# --- candles_to_csv: when dropping the offset would lose information ---------
+#
+# The offset is dropped because it repeats. Across a daylight saving fall-back
+# it stops repeating: two bars an hour apart both read '01:00', and naming the
+# zone in the trailing block does not separate them - the zone is what has two
+# offsets. There, the offset earns its bytes.
+
+def fall_back_frame():
+    """Two bars either side of the hour New York repeats on 2026-11-01."""
+    times = pd.to_datetime(["2026-11-01 06:00", "2026-11-01 05:00"], utc=True)
+    return candle_frame(time=times.tz_convert("America/New_York"))
+
+
+def test_candles_to_csv_keeps_the_offset_when_the_frame_changes_offset():
+    csv = candles_to_csv(fall_back_frame())
+    assert "2026-11-01T01:00-0500" in csv
+    assert "2026-11-01T01:00-0400" in csv
+
+
+def test_candles_to_csv_still_drops_an_offset_that_holds_for_the_frame():
+    times = pd.to_datetime(["2026-08-13 14:00", "2026-08-13 13:00"], utc=True)
+    csv = candles_to_csv(candle_frame(time=times.tz_convert("America/New_York")))
+    assert "2026-08-13T10:00," in csv
+    assert "-0400" not in csv
 
 
 # --- candles_to_csv: drop columns that carry no information -----------------
@@ -349,8 +376,11 @@ def test_an_empty_frame_still_writes_a_file(tmp_path):
     assert envelope["first_time"] is None
 
 
-def test_a_non_frame_is_written_as_it_stands(tmp_path):
+def test_a_non_frame_refuses_to_be_filed(tmp_path):
+    """Without a frame there is nothing to describe, and an envelope reading
+    'rows: 0, errors: []' over a file holding an error message is a lie the
+    caller cannot see through."""
     target = tmp_path / "f.csv"
-    envelope = frame_to_csv("already a string", output_path=str(target))
-    assert target.read_text() == "already a string"
-    assert envelope["rows"] == 0
+    with pytest.raises(TypeError, match="DataFrame"):
+        frame_to_csv("Failed to retrieve deals", output_path=str(target))
+    assert not target.exists()
